@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>水路点検記録アプリ</title>
+
+  <!-- Leaflet -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  />
+
+  <style>
+    body {
+      margin: 0;
+      font-family: sans-serif;
+      background: #f5f5f5;
+    }
+
+    header {
+      background: #2c7a4b;
+      color: white;
+      padding: 15px;
+      text-align: center;
+      font-size: 20px;
+      font-weight: bold;
+    }
+
+    #map {
+      height: 40vh;
+      width: 100%;
+    }
+
+    .container {
+      padding: 15px;
+    }
+
+    .card {
+      background: white;
+      padding: 15px;
+      border-radius: 10px;
+      margin-bottom: 15px;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+    }
+
+    label {
+      display: block;
+      margin-top: 10px;
+      font-weight: bold;
+    }
+
+    select,
+    textarea,
+    input {
+      width: 100%;
+      padding: 10px;
+      margin-top: 5px;
+      border-radius: 8px;
+      border: 1px solid #ccc;
+      box-sizing: border-box;
+    }
+
+    button {
+      width: 100%;
+      padding: 15px;
+      background: #2c7a4b;
+      color: white;
+      border: none;
+      border-radius: 10px;
+      margin-top: 15px;
+      font-size: 16px;
+    }
+
+    button:hover {
+      background: #23633d;
+    }
+
+    .photo-preview {
+      width: 100%;
+      margin-top: 10px;
+      border-radius: 10px;
+    }
+
+    .status {
+      margin-top: 10px;
+      color: #333;
+    }
+
+    .record {
+      border-bottom: 1px solid #ddd;
+      padding: 10px 0;
+    }
+
+    .small {
+      font-size: 12px;
+      color: #666;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  水路点検記録アプリ
+</header>
+
+<div id="map"></div>
+
+<div class="container">
+
+  <div class="card">
+
+    <button onclick="getLocation()">現在地を取得</button>
+
+    <div class="status" id="locationStatus">
+      位置情報未取得
+    </div>
+
+    <label>写真撮影</label>
+    <input type="file" accept="image/*" capture="environment" id="photoInput">
+
+    <img id="photoPreview" class="photo-preview" style="display:none;">
+
+    <label>点検項目</label>
+    <select id="inspectionType">
+      <option>異常なし</option>
+      <option>ひび割れ</option>
+      <option>漏水</option>
+      <option>土砂堆積</option>
+      <option>草木繁茂</option>
+      <option>崩落</option>
+    </select>
+
+    <label>緊急度</label>
+    <select id="urgency">
+      <option>低</option>
+      <option>中</option>
+      <option>高</option>
+    </select>
+
+    <label>コメント</label>
+    <textarea id="comment" rows="4"></textarea>
+
+    <button onclick="saveRecord()">点検記録を保存</button>
+
+  </div>
+
+  <div class="card">
+    <h3>保存済みデータ</h3>
+    <div id="records"></div>
+  </div>
+
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+
+  let map = L.map('map').setView([35.681236, 139.767125], 13);
+
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(map);
+
+  let currentLat = null;
+  let currentLng = null;
+  let currentMarker = null;
+  let photoData = null;
+
+  // 写真プレビュー
+  document.getElementById('photoInput').addEventListener('change', function(e) {
+
+    const file = e.target.files[0];
+
+    if (!file) return;
+
+    const reader = new FileReader();
+
+    reader.onload = function(event) {
+      photoData = event.target.result;
+
+      const img = document.getElementById('photoPreview');
+      img.src = photoData;
+      img.style.display = 'block';
+    };
+
+    reader.readAsDataURL(file);
+  });
+
+  // GPS取得
+  function getLocation() {
+
+    if (!navigator.geolocation) {
+      alert("GPSが利用できません");
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      position => {
+
+        currentLat = position.coords.latitude;
+        currentLng = position.coords.longitude;
+
+        document.getElementById('locationStatus').innerHTML =
+          `緯度: ${currentLat.toFixed(6)}<br>
+           経度: ${currentLng.toFixed(6)}`;
+
+        map.setView([currentLat, currentLng], 18);
+
+        if (currentMarker) {
+          map.removeLayer(currentMarker);
+        }
+
+        currentMarker = L.marker([currentLat, currentLng]).addTo(map)
+          .bindPopup("現在地点")
+          .openPopup();
+
+      },
+      error => {
+        alert("位置情報取得に失敗しました");
+      }
+    );
+  }
+
+  // 保存
+  function saveRecord() {
+
+    if (currentLat === null || currentLng === null) {
+      alert("先に位置情報を取得してください");
+      return;
+    }
+
+    const inspectionType =
+      document.getElementById('inspectionType').value;
+
+    const urgency =
+      document.getElementById('urgency').value;
+
+    const comment =
+      document.getElementById('comment').value;
+
+    const record = {
+      lat: currentLat,
+      lng: currentLng,
+      inspectionType,
+      urgency,
+      comment,
+      photo: photoData,
+      date: new Date().toLocaleString()
+    };
+
+    // LocalStorage保存
+    let records =
+      JSON.parse(localStorage.getItem('waterwayRecords')) || [];
+
+    records.push(record);
+
+    localStorage.setItem(
+      'waterwayRecords',
+      JSON.stringify(records)
+    );
+
+    // 地図に追加
+    const marker = L.marker([record.lat, record.lng]).addTo(map);
+
+    marker.bindPopup(`
+      <b>${record.inspectionType}</b><br>
+      緊急度: ${record.urgency}<br>
+      ${record.comment}
+    `);
+
+    displayRecords();
+
+    alert("保存しました");
+  }
+
+  // 表示
+  function displayRecords() {
+
+    const records =
+      JSON.parse(localStorage.getItem('waterwayRecords')) || [];
+
+    const recordsDiv =
+      document.getElementById('records');
+
+    recordsDiv.innerHTML = "";
+
+    records.forEach((r, index) => {
+
+      recordsDiv.innerHTML += `
+        <div class="record">
+          <b>${r.inspectionType}</b><br>
+          緊急度: ${r.urgency}<br>
+          ${r.comment}<br>
+
+          <div class="small">
+            ${r.date}
+          </div>
+
+          ${
+            r.photo
+            ? `<img src="${r.photo}" class="photo-preview">`
+            : ""
+          }
+        </div>
+      `;
+    });
+  }
+
+  displayRecords();
+
+</script>
+
+</body>
+</html>
